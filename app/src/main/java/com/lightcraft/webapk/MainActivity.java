@@ -22,6 +22,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -121,8 +122,8 @@ public class MainActivity extends Activity {
         // Deliver full insets (status/navigation bars + display cutout) to CSS and JS.
         ViewCompat.setOnApplyWindowInsetsListener(webView, (view, insets) -> {
             int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
-            WindowInsetsCompat.Insets bars = insets.getInsets(types);
-            WindowInsetsCompat.Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+            Insets bars = insets.getInsets(types);
+            Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
             float density = Math.max(getResources().getDisplayMetrics().density, 0.01f);
             int top = (int) Math.ceil(Math.max(bars.top, cutout.top) / density);
             int bottom = (int) Math.ceil(Math.max(bars.bottom, cutout.bottom) / density);
