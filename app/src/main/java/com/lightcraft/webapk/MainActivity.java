@@ -146,8 +146,8 @@ public class MainActivity extends Activity {
     }
 
     private void saveWithDownloadHandler(WebDownload download) {
-        String name = sanitize(download.getSuggestedFilename());
-        if (name.isEmpty()) name = "lightcraft-export.jpg";
+        String suggested = sanitize(download.getSuggestedFilename());
+        final String name = suggested.isEmpty() ? "lightcraft-export.jpg" : suggested;
         ContentValues values = new ContentValues();
         values.put(MediaStore.Downloads.DISPLAY_NAME, name);
         values.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
