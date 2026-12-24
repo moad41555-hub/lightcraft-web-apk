@@ -1,0 +1,59 @@
+name: Build LightCraft Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Gradle 8.9
+        run: |
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d "$HOME/gradle"
+          echo "$HOME/gradle/gradle-8.9/bin" >> "$GITHUB_PATH"
+
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk lightcraft-web-0.23.0.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lightcraft-web-apk
+          path: lightcraft-web-0.23.0.apk
+
+      - name: Publish APK in Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.23.0-apk
+          name: LightCraft Web APK 0.23.0 (unofficial)
+          body: |
+            غلاف أندرويد غير رسمي لنسخة الويب الرسمية **LightCraft 0.23.0** (WebAssembly).
+            LightCraft مفتوح المصدر برخصة MIT OR Apache-2.0، وهو مجاني بالكامل.
+
+            التثبيت: حمّل `lightcraft-web-0.23.0.apk` وافتحه على الهاتف (اسمح بالتثبيت من مصادر غير معروفة).
+          files: |
+            lightcraft-web-0.23.0.apk

@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.lightcraft.webapk'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.lightcraft.webapk'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.23.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    aaptOptions {
+        // Precompressed copies are not served by WebViewAssetLoader; skip them to keep the APK small.
+        ignoreAssetsPattern '*.gz:*.br:.htaccess:HOSTING.md'
+    }
+}
+
+dependencies {
+    // 1.19.0-alpha04 provides DownloadHandler/WebDownload (handles blob: exports).
+    implementation 'androidx.webkit:webkit:1.19.0-alpha04'
+}
