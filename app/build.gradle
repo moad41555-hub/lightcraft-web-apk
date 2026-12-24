@@ -2,6 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
+def keystoreFile = System.getenv('ANDROID_KEYSTORE_FILE')
+
 android {
     namespace 'com.lightcraft.webapk'
     compileSdk 35
@@ -10,13 +12,28 @@ android {
         applicationId 'com.lightcraft.webapk'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.23.0'
+        versionCode 2
+        versionName '0.23.0-2'
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreFile) {
+                storeFile file(keystoreFile)
+                storeType 'PKCS12'
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            if (keystoreFile) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 

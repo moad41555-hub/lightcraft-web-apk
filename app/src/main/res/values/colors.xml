@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#12161C</color>
+    <color name="lc_surface">#12161C</color>
+    <color name="lc_surface_alt">#1B212A</color>
+    <color name="lc_accent">#F0B44A</color>
+</resources>
