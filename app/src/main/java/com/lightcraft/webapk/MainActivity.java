@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
-        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setMediaPlaybackRequiresUserGesture(false);
 
         webView.setWebViewClient(new WebViewClient() {
@@ -95,7 +95,8 @@ public class MainActivity extends Activity {
 
         webView.addJavascriptInterface(new ExportBridge(), "LightCraftExport");
 
-        boolean useDownloadHandler = WebViewFeature.isFeatureSupported(WebViewFeature.DOWNLOAD_HANDLER_EXPERIMENTAL_V1);
+        boolean useDownloadHandler = Build.VERSION.SDK_INT >= 29
+                && WebViewFeature.isFeatureSupported(WebViewFeature.DOWNLOAD_HANDLER_EXPERIMENTAL_V1);
         if (useDownloadHandler) {
             try {
                 // WebView itself carries out the download, including blob: exports and backups.
@@ -187,17 +188,36 @@ public class MainActivity extends Activity {
                 if (safe.isEmpty()) safe = "lightcraft-export.jpg";
                 int comma = dataUrl.indexOf(',');
                 byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "LightCraft");
-                if (!dir.exists() && !dir.mkdirs()) {
-                    Log.e(TAG, "Cannot create " + dir);
-                    return;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                    values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH,
+                            Environment.DIRECTORY_DOWNLOADS + "/LightCraft");
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+                    Uri dest = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (dest == null) return;
+                    try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) {
+                        if (os == null) return;
+                        os.write(bytes);
+                    }
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Downloads.IS_PENDING, 0);
+                    getContentResolver().update(dest, done, null, null);
+                    Log.i(TAG, "Saved " + safe + " (" + bytes.length + " bytes)");
+                } else {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "LightCraft");
+                    if (!dir.exists() && !dir.mkdirs()) {
+                        Log.e(TAG, "Cannot create " + dir);
+                        return;
+                    }
+                    File out = new File(dir, safe);
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        fos.write(bytes);
+                    }
+                    MediaStore.Images.Media.insertImage(getContentResolver(), out.getAbsolutePath(), safe, "LightCraft export");
+                    Log.i(TAG, "Saved " + out.getAbsolutePath());
                 }
-                File out = new File(dir, safe);
-                try (FileOutputStream fos = new FileOutputStream(out)) {
-                    fos.write(bytes);
-                }
-                MediaStore.Images.Media.insertImage(getContentResolver(), out.getAbsolutePath(), safe, "LightCraft export");
-                Log.i(TAG, "Saved " + out.getAbsolutePath());
             } catch (Exception e) {
                 Log.e(TAG, "Base64 save failed", e);
             }
