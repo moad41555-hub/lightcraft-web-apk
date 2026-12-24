@@ -1,21 +1,13 @@
-# LightCraft Web APK (unofficial) — v0.23.0
+# LightCraft (unofficial Android APK) — 0.23.0-3
 
-غلاف أندرويد **غير رسمي** لنسخة الويب الرسمية من [LightCraft 0.23.0](https://github.com/storytold/lightcraft)
-(مبنية بـ WebAssembly / WebGL2). LightCraft مجاني ومفتوح المصدر برخصة `MIT OR Apache-2.0`.
+Unofficial Android shell for the open-source **LightCraft 0.23.0** WebAssembly engine
+([MIT OR Apache-2.0](app/src/main/assets/web/LICENSE-MIT), [Apache-2.0](app/src/main/assets/web/LICENSE-APACHE)).
+The upstream license, notice and OFL font files are bundled unmodified under `app/src/main/assets/web/`.
 
-No native Android APK is published by the upstream project; this repo packages the official
-`lightcraft-web-0.23.0.zip` bundle inside an Android WebView app served from a secure local origin
-(`https://appassets.androidplatform.net`) so OPFS, Web Workers, WebGL2, file import and export work.
+The engine WASM is used unmodified; the mobile interface is our own HTML/CSS/JS shell
+driving the engine through its official command interface (`data-host="page"`).
+No Adobe logos, icons, assets or trademarks are used.
 
-## Download
-Open the **Releases** tab and download `lightcraft-web-0.23.0.apk`, then install it on your Android
-phone (allow "Install unknown apps" for your browser/file manager).
-
-## Build it yourself
-Push to `main` (or run the workflow manually); GitHub Actions builds the APK with JDK 17, Android SDK 35
-and Gradle 8.9, then publishes it to Releases automatically.
-
-## Notes
-- This is a WebView wrapper, not a native Rust port of LightCraft.
-- Library data is stored inside the app's browser storage (OPFS / IndexedDB); use **File ▸ Back Up Library…** regularly.
-- Included upstream license files: `app/src/main/assets/web/LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `OFL-*.txt`.
+- `applicationId`: `com.lightcraft.webapk` (kept for in-place upgrades)
+- Signing key: restored in CI from GitHub Secrets; no keystore is committed to this repository.
+- Build: `.github/workflows/build-apk.yml` → `gradle assembleRelease`.

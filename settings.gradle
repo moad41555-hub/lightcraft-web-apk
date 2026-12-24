@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LightCraftWebAPK"
+rootProject.name = "LightCraftAPK"
 include ':app'

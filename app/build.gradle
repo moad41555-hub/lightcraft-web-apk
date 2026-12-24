@@ -12,8 +12,8 @@ android {
         applicationId 'com.lightcraft.webapk'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName '0.23.0-2'
+        versionCode 3
+        versionName '0.23.0-3'
     }
 
     signingConfigs {
@@ -49,6 +49,8 @@ android {
 }
 
 dependencies {
-    // 1.19.0-alpha04 provides DownloadHandler/WebDownload (handles blob: exports).
+    // WebViewAssetLoader serves the bundled upstream WASM build from a secure origin.
     implementation 'androidx.webkit:webkit:1.19.0-alpha04'
+    // WindowCompat / WindowInsetsCompat for edge-to-edge and safe areas.
+    implementation 'androidx.core:core:1.13.1'
 }

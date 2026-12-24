@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -11,6 +12,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -18,14 +20,13 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
-import androidx.webkit.DownloadException;
-import androidx.webkit.DownloadHandler;
-import androidx.webkit.WebDownload;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
-import androidx.webkit.WebViewCompat;
-import androidx.webkit.WebViewFeature;
-import androidx.webkit.WebViewOutcomeReceiver;
 
 import org.json.JSONObject;
 
@@ -35,13 +36,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Unofficial Android wrapper for the official LightCraft WebAssembly build (v0.23.0).
- * Serves the bundled site from assets on https://appassets.androidplatform.net so that
- * OPFS, Web Workers and WebGL2 get a secure origin.
+ * Unofficial Android wrapper for the open-source LightCraft 0.23.0 WebAssembly engine
+ * (MIT OR Apache-2.0). Serves the bundled files from assets on
+ * https://appassets.androidplatform.net so OPFS, Web Workers and WebGL2 get a secure origin.
+ *
+ * The UI is our own mobile shell layered over the engine's canvas (data-host="page"):
+ * no third-party or Adobe assets are used.
  */
 public class MainActivity extends Activity {
-    private static final String TAG = "LightCraftWebAPK";
+    private static final String TAG = "LightCraftApp";
     private static final int REQ_FILE_CHOOSER = 1001;
+    private static final String BASE_URL = "https://appassets.androidplatform.net/assets/web/index.html?workers=2";
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
@@ -49,7 +54,23 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Full edge-to-edge layout: the web shell owns status bar / cutout / gesture insets.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 28) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(getWindow().getAttributes());
+        }
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        controller.setAppearanceLightStatusBars(false);
+        controller.setAppearanceLightNavigationBars(false);
+
         webView = new WebView(this);
+        webView.setBackgroundColor(Color.rgb(18, 22, 28));
         setContentView(webView);
 
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
@@ -64,6 +85,8 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setSupportZoom(false);
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -95,26 +118,28 @@ public class MainActivity extends Activity {
 
         webView.addJavascriptInterface(new ExportBridge(), "LightCraftExport");
 
-        boolean useDownloadHandler = Build.VERSION.SDK_INT >= 29
-                && WebViewFeature.isFeatureSupported(WebViewFeature.DOWNLOAD_HANDLER_EXPERIMENTAL_V1);
-        if (useDownloadHandler) {
-            try {
-                // WebView itself carries out the download, including blob: exports and backups.
-                WebViewCompat.setDownloadHandler(webView, Runnable::run, new DownloadHandler() {
-                    @Override
-                    public void onDownloadRequested(WebView view, WebDownload download) {
-                        saveWithDownloadHandler(download);
-                    }
-                });
-            } catch (Exception e) {
-                Log.w(TAG, "DownloadHandler unavailable, using fallback", e);
-                setFallbackDownloadListener();
-            }
-        } else {
-            setFallbackDownloadListener();
-        }
+        // Deliver full insets (status/navigation bars + display cutout) to CSS and JS.
+        ViewCompat.setOnApplyWindowInsetsListener(webView, (view, insets) -> {
+            int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+            WindowInsetsCompat.Insets bars = insets.getInsets(types);
+            WindowInsetsCompat.Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+            float density = Math.max(getResources().getDisplayMetrics().density, 0.01f);
+            int top = (int) Math.ceil(Math.max(bars.top, cutout.top) / density);
+            int bottom = (int) Math.ceil(Math.max(bars.bottom, cutout.bottom) / density);
+            int left = (int) Math.ceil(Math.max(bars.left, cutout.left) / density);
+            int right = (int) Math.ceil(Math.max(bars.right, cutout.right) / density);
+            String js = "(function(){var n=window.LightCraftNative;if(n)n.setInsets("
+                    + top + "," + right + "," + bottom + "," + left + ");})();";
+            webView.evaluateJavascript(js, null);
+            return insets;
+        });
 
-        webView.loadUrl("https://appassets.androidplatform.net/assets/web/index.html");
+        // Exports and library backups arrive through the `lightcraft:save` CustomEvent bridge
+        // (data-host="page") straight to ExportBridge.saveBytes. This listener is only a fallback
+        // for any blob:/data: download created outside that bridge.
+        setFallbackDownloadListener();
+
+        webView.loadUrl(BASE_URL);
     }
 
     private void setFallbackDownloadListener() {
@@ -146,48 +171,45 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void saveWithDownloadHandler(WebDownload download) {
-        String suggested = sanitize(download.getSuggestedFilename());
-        final String name = suggested.isEmpty() ? "lightcraft-export.jpg" : suggested;
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
-        values.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
-        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/LightCraft");
-        if (Build.VERSION.SDK_INT >= 29) {
-            values.put(MediaStore.Downloads.IS_PENDING, 1);
-        }
-        Uri dest = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-        if (dest == null) {
-            download.cancel();
-            return;
-        }
-        download.saveTo(dest, Runnable::run, new WebViewOutcomeReceiver<Long, DownloadException>() {
-            @Override
-            public void onResult(Long bytes) {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    ContentValues done = new ContentValues();
-                    done.put(MediaStore.Downloads.IS_PENDING, 0);
-                    getContentResolver().update(dest, done, null, null);
-                }
-                Log.i(TAG, "Saved " + name + " (" + bytes + " bytes)");
-            }
-
-            @Override
-            public void onError(DownloadException error) {
-                getContentResolver().delete(dest, null, null);
-                Log.e(TAG, "Save failed: " + error.getErrorCode());
-            }
-        });
+    private void toast(final String message) {
+        runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
     }
 
     private class ExportBridge {
+        /** Direct byte[] transfer from an ArrayBuffer: avoids doubling peak memory with Base64. */
+        @JavascriptInterface
+        public void saveBytes(String name, String mime, byte[] bytes) {
+            if (bytes == null) return;
+            saveData(name, mime, bytes);
+        }
+
         @JavascriptInterface
         public void saveBase64(String name, String mime, String dataUrl) {
             try {
-                String safe = sanitize(name);
-                if (safe.isEmpty()) safe = "lightcraft-export.jpg";
                 int comma = dataUrl.indexOf(',');
                 byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+                saveData(name, mime, bytes);
+            } catch (Exception e) {
+                Log.e(TAG, "Base64 save failed", e);
+                toast("تعذّر حفظ الملف");
+            }
+        }
+
+        @JavascriptInterface
+        public void toast(String message) {
+            MainActivity.this.toast(message == null ? "" : message);
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(MainActivity.this::finish);
+        }
+
+        private void saveData(String name, String mime, byte[] bytes) {
+            try {
+                String safe = sanitize(name);
+                if (safe.isEmpty()) safe = "lightcraft-export.jpg";
+                if (mime == null || mime.isEmpty()) mime = "application/octet-stream";
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, safe);
@@ -196,7 +218,10 @@ public class MainActivity extends Activity {
                             Environment.DIRECTORY_DOWNLOADS + "/LightCraft");
                     values.put(MediaStore.Downloads.IS_PENDING, 1);
                     Uri dest = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (dest == null) return;
+                    if (dest == null) {
+                        toast("تعذّر إنشاء الملف");
+                        return;
+                    }
                     try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) {
                         if (os == null) return;
                         os.write(bytes);
@@ -205,6 +230,7 @@ public class MainActivity extends Activity {
                     done.put(MediaStore.Downloads.IS_PENDING, 0);
                     getContentResolver().update(dest, done, null, null);
                     Log.i(TAG, "Saved " + safe + " (" + bytes.length + " bytes)");
+                    toast("تم الحفظ: " + safe);
                 } else {
                     File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "LightCraft");
                     if (!dir.exists() && !dir.mkdirs()) {
@@ -215,11 +241,13 @@ public class MainActivity extends Activity {
                     try (FileOutputStream fos = new FileOutputStream(out)) {
                         fos.write(bytes);
                     }
-                    MediaStore.Images.Media.insertImage(getContentResolver(), out.getAbsolutePath(), safe, "LightCraft export");
+                    MediaStore.Images.Media.insertImage(getContentResolver(), out.getAbsolutePath(), safe, "LightCraft");
                     Log.i(TAG, "Saved " + out.getAbsolutePath());
+                    toast("تم الحفظ: " + safe);
                 }
             } catch (Exception e) {
-                Log.e(TAG, "Base64 save failed", e);
+                Log.e(TAG, "Save failed", e);
+                toast("تعذّر حفظ الملف (ذاكرة أو مساحة)");
             }
         }
     }
@@ -264,8 +292,12 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView != null) {
+            webView.evaluateJavascript(
+                    "(function(){return !!(window.LightCraftUI && window.LightCraftUI.onSystemBack());})()",
+                    value -> {
+                        if (!"true".equals(value)) finish();
+                    });
         } else {
             super.onBackPressed();
         }
@@ -274,7 +306,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (webView != null) {
+            webView.removeJavascriptInterface("LightCraftExport");
             webView.destroy();
+            webView = null;
         }
         super.onDestroy();
     }

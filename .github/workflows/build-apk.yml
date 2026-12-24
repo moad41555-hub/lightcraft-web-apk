@@ -49,26 +49,32 @@ jobs:
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk lightcraft-web-0.23.0.apk
+        run: cp app/build/outputs/apk/release/app-release.apk lightcraft-0.23.0-3.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lightcraft-web-apk
-          path: lightcraft-web-0.23.0.apk
+          name: lightcraft-apk
+          path: lightcraft-0.23.0-3.apk
 
       - name: Publish APK in Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.23.0-apk
-          name: LightCraft 0.23.0-2 (unofficial Android APK)
+          name: LightCraft 0.23.0-3 (unofficial Android APK)
           body: |
-            غلاف أندرويد غير رسمي لنسخة الويب الرسمية **LightCraft 0.23.0** (WebAssembly) — الإصدار `0.23.0-2` (versionCode 2).
-            الاسم الظاهر: **LightCraft** مع أيقونة خاصة، ومفتاح توقيع ثابت محفوظ في GitHub Secrets لتعمل التحديثات القادمة فوق بعضها بلا حذف.
-            LightCraft مفتوح المصدر برخصة MIT OR Apache-2.0، وهو مجاني بالكامل.
+            غلاف أندرويد غير رسمي لمحرك **LightCraft 0.23.0** مفتوح المصدر (WebAssembly، رخصة MIT OR Apache-2.0) — الإصدار `0.23.0-3` (versionCode 3).
 
-            **مهم:** عند الانتقال من أول نسخة تجريبية (v0.23.0-apk القديمة الموقّعة بمفتاح مؤقت) يجب إلغاء تثبيت القديمة مرة واحدة بعد أخذ نسخة احتياطية من المكتبة داخل LightCraft (`File ▸ Back Up Library`)، ثم تثبيت هذه النسخة. التحديثات بعدها مباشرة.
+            **المرحلة 2 — واجهة هاتف كاملة ومساحات آمنة:**
+            - الاسم `LightCraft` في كل مكان، بلا أي كلمة «Web» في الاسم الظاهر أو التطبيق.
+            - Edge-to-Edge مع احترام `statusBars` و`navigationBars` و`displayCutout` في العمودي والأفقي، وعدم إعادة التحميل عند تدوير الهاتف.
+            - واجهة هاتف أصلية مستوحاة من محررات الصور المحمولة بأدواتها السبع (تلقائي، قص، إضاءة، لون، تأثيرات، تفاصيل، فلاتر)، بلا أي أصول أو شعارات لـ Adobe.
+            - منزلقات أسفل الصورة، تكبير/تحريك بإصبعين، ضغط مطوّل للمقارنة قبل/بعد، وتخطيط أفقي 70% معاينة / 30% أدوات.
+            - تقليل دقة المعاينة أثناء السحب وتقليل استهلاك الذاكرة، مع الحفاظ على التصدير والنسخ الاحتياطي وملفات التراخيص كاملة.
+            - توقيع ثابت بمفتاح محفوظ في GitHub Secrets فقط (لا يوجد keystore داخل المستودع).
 
-            التثبيت: حمّل `lightcraft-web-0.23.0.apk` وافتحه على الهاتف (اسمح بالتثبيت من مصادر غير معروفة).
+            **مهم:** عند الانتقال من أول نسخة تجريبية قديمة الموقّعة بمفتاح مؤقت يجب إلغاء تثبيت القديمة مرة واحدة بعد أخذ نسخة احتياطية من المكتبة داخل LightCraft (`File ▸ Back Up Library`)، ثم تثبيت هذه النسخة. التحديثات بعدها مباشرة فوق بعضها.
+
+            التثبيت: حمّل `lightcraft-0.23.0-3.apk` وافتحه على الهاتف (اسمح بالتثبيت من مصادر غير معروفة).
           files: |
-            lightcraft-web-0.23.0.apk
+            lightcraft-0.23.0-3.apk

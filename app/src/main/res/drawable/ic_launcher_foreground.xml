@@ -1,22 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Original LightCraft WebAPK mark: a warm light aperture on dark slate. -->
+<!-- Original LightCraft mark: a geometric cyan-blue lens aperture with a warm light core. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M54,34 C65.05,34 74,42.95 74,54 C74,65.05 65.05,74 54,74 C42.95,74 34,65.05 34,54 C34,42.95 42.95,34 54,34 Z"
+        android:pathData="M54,16 C80.6,16 92,27.4 92,54 C92,80.6 80.6,92 54,92 C27.4,92 16,80.6 16,54 C16,27.4 27.4,16 54,16 Z"
         android:fillColor="#00000000"
-        android:strokeColor="@color/lc_accent"
+        android:strokeColor="@color/lc_blue"
+        android:strokeWidth="2.5" />
+    <path
+        android:pathData="M54,30 C72.2,30 78,35.8 78,54 C78,72.2 72.2,78 54,78 C35.8,78 30,72.2 30,54 C30,35.8 35.8,30 54,30 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="@color/lc_cyan"
         android:strokeWidth="3.5" />
     <path
-        android:pathData="M54,45 L63,54 L54,63 L45,54 Z"
+        android:pathData="M78,54 L66,74.8 L42,74.8 L30,54 L42,33.2 L66,33.2 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="@color/lc_blue"
+        android:strokeWidth="2.2" />
+    <path
+        android:pathData="M54,44 L64,54 L54,64 L44,54 Z"
         android:fillColor="@color/lc_accent" />
     <path
         android:pathData="M79.0,54.0 L86.0,54.0 M71.7,71.7 L76.6,76.6 M54.0,79.0 L54.0,86.0 M36.3,71.7 L31.4,76.6 M29.0,54.0 L22.0,54.0 M36.3,36.3 L31.4,31.4 M54.0,29.0 L54.0,22.0 M71.7,36.3 L76.6,31.4"
         android:fillColor="#00000000"
-        android:strokeColor="@color/lc_accent"
+        android:strokeColor="@color/lc_cyan"
         android:strokeWidth="3.2"
         android:strokeLineCap="round" />
 </vector>

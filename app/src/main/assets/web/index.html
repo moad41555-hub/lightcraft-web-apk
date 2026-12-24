@@ -1,49 +1,1200 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#12161C">
   <title>LightCraft</title>
   <link rel="icon" href="data:,">
-  <meta name="description" content="LightCraft: open-source photo library and raw developer, running in your browser (WASM).">
   <style>
-    :root { color-scheme: dark; }
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1c1c1c; }
-    canvas#lightcraft_canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    #lightcraft_loading {
-      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      color: #b8b8b8; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; pointer-events: none;
+    :root {
+      color-scheme: dark;
+      --sat: max(env(safe-area-inset-top, 24px), 24px);
+      --sab: max(env(safe-area-inset-bottom, 16px), 16px);
+      --sal: max(env(safe-area-inset-left, 0px), 0px);
+      --sar: max(env(safe-area-inset-right, 0px), 0px);
+      --bg: #12161C;
+      --panel: #1B212A;
+      --panel-2: #232B36;
+      --line: #313B48;
+      --text: #E8EEF4;
+      --muted: #93A2B3;
+      --cyan: #5AD2E6;
+      --blue: #2E8FB8;
+      --amber: #F0B44A;
+      --top-h: 54px;
+      --bottom-h: 60px;
     }
-    #lightcraft_status { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; overscroll-behavior: none;
+      background: var(--bg); color: var(--text);
+      font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      user-select: none; -webkit-user-select: none;
+    }
+    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+    svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
+    .icon { width: 22px; height: 22px; flex: 0 0 auto; }
+    .icon-sm { width: 20px; height: 20px; }
+
+    /* ---- App grid: portrait stacks, landscape splits 70% preview / 30% tools ---- */
+    #app {
+      display: grid;
+      direction: ltr; /* deterministic column order: preview first, tools second */
+      width: 100%; height: 100dvh; height: 100vh;
+      padding-left: var(--sal); padding-right: var(--sar);
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto auto;
+    }
+    #topbar {
+      grid-column: 1; grid-row: 1;
+      direction: rtl;
+      height: calc(var(--top-h) + var(--sat));
+      padding-top: var(--sat);
+      padding-inline: 6px;
+      display: flex; align-items: center; gap: 6px;
+      background: var(--panel); border-bottom: 1px solid var(--line);
+      z-index: 10;
+    }
+    #stage {
+      grid-column: 1; grid-row: 2;
+      position: relative; min-width: 0; min-height: 0;
+      background: #000; overflow: hidden; touch-action: none;
+    }
+    #lightcraft_canvas {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      display: block; touch-action: none; outline: none; overflow: hidden;
+    }
+    #gesture-layer {
+      position: absolute; inset: 0; z-index: 2;
+      touch-action: none; background: transparent;
+    }
+    #tool-panel {
+      grid-column: 1; grid-row: 3;
+      direction: rtl;
+      height: clamp(90px, 22dvh, 160px);
+      overflow-y: auto; overscroll-behavior: contain;
+      background: var(--panel); border-top: 1px solid var(--line);
+      padding: 6px 10px 8px;
+    }
+    #app.no-tool #tool-panel { display: none; }
+    #toolbar {
+      grid-column: 1; grid-row: 4;
+      direction: rtl;
+      min-height: calc(var(--bottom-h) + var(--sab));
+      padding: 4px 6px var(--sab);
+      display: flex; align-items: center; gap: 8px;
+      overflow-x: auto; overflow-y: hidden;
+      scrollbar-width: none; touch-action: pan-x;
+      background: var(--panel); border-top: 1px solid var(--line);
+    }
+    #toolbar::-webkit-scrollbar, #tool-panel::-webkit-scrollbar { display: none; }
+    #tool-panel::-webkit-scrollbar { width: 0; }
+
+    @media (orientation: landscape) and (min-width: 560px) {
+      #app {
+        grid-template-columns: minmax(0, 70fr) minmax(0, 30fr);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+      }
+      #topbar { grid-column: 1 / 3; grid-row: 1; }
+      #stage  { grid-column: 1; grid-row: 2 / 4; }
+      #tool-panel {
+        grid-column: 2; grid-row: 2;
+        height: auto; min-height: 0; max-width: 360px; width: 100%;
+        justify-self: end;
+        border-top: 0; border-left: 1px solid var(--line);
+        padding: 8px 10px;
+      }
+      #toolbar {
+        grid-column: 2; grid-row: 3;
+        max-width: 360px; width: 100%; justify-self: end;
+        min-height: calc(56px + var(--sab));
+        justify-content: space-between; gap: 4px;
+        border-left: 1px solid var(--line);
+      }
+      #app.no-tool #tool-panel { display: block; }
+    }
+
+    /* ---- Top bar ---- */
+    .tbtn {
+      flex: 0 0 auto; width: 44px; height: 44px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 10px; color: var(--text); position: relative;
+    }
+    .tbtn:active { background: var(--panel-2); }
+    .tbtn:disabled { opacity: .35; }
+    .tbtn.active { color: var(--cyan); background: rgba(90,210,230,.14); }
+    .brand-mark { width: 24px; height: 24px; color: var(--cyan); margin-inline: 2px; }
+    #title-wrap {
+      flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
+      padding-inline: 2px;
+    }
+    #app-title { font-size: 15px; font-weight: 700; letter-spacing: .2px; color: #fff; white-space: nowrap; }
+    #photo-info { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    #dirty-dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); margin-inline-start: 6px; }
+    #dirty-dot.on { display: inline-block; }
+
+    /* ---- Menu ---- */
+    #menu {
+      position: absolute; top: calc(var(--top-h) + var(--sat) + 4px); left: 8px;
+      z-index: 40; min-width: 190px; padding: 6px;
+      background: #232B36; border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.55); display: none;
+    }
+    #menu.open { display: block; }
+    .menu-item {
+      width: 100%; min-height: 44px; padding: 0 12px;
+      display: flex; align-items: center; gap: 10px;
+      border-radius: 8px; text-align: right; font-size: 14px;
+    }
+    .menu-item:active { background: rgba(90,210,230,.15); }
+    .menu-item:disabled { opacity: .35; }
+    .menu-sep { height: 1px; background: var(--line); margin: 4px 6px; }
+
+    /* ---- Bottom tool bar ---- */
+    .tool-btn {
+      flex: 0 0 auto; min-width: 64px; min-height: 48px;
+      padding: 4px 8px; border-radius: 10px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      color: var(--muted); position: relative;
+    }
+    .tool-btn .icon { width: 21px; height: 21px; }
+    .tool-btn span { font-size: 11px; white-space: nowrap; }
+    .tool-btn.active { color: var(--cyan); background: rgba(90,210,230,.13); }
+    .tool-btn.active::after {
+      content: ""; position: absolute; bottom: 2px; width: 22px; height: 2px;
+      border-radius: 2px; background: var(--cyan);
+    }
+    .tool-btn.has-edits .icon { color: var(--amber); }
+
+    /* ---- Controls ---- */
+    .section-title {
+      font-size: 11px; font-weight: 700; color: var(--muted);
+      letter-spacing: .3px; margin: 6px 2px 2px; text-transform: uppercase;
+    }
+    .chip-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 6px; scrollbar-width: none; }
+    .chip-row::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: 0 0 auto; min-height: 44px; min-width: 52px; padding: 0 12px;
+      border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; color: var(--text); white-space: nowrap;
+    }
+    .chip.active { border-color: var(--cyan); color: var(--cyan); background: rgba(90,210,230,.14); }
+    .action-row { display: flex; gap: 8px; padding: 6px 0; }
+    .action-btn {
+      flex: 1 1 0; min-height: 44px; padding: 0 10px;
+      border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2);
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      font-size: 13px; white-space: nowrap;
+    }
+    .action-btn:active { border-color: var(--cyan); }
+    .action-btn.primary { border-color: var(--blue); background: rgba(46,143,184,.22); color: #B9EDF8; }
+    .action-btn.warn { border-color: rgba(240,180,74,.5); color: var(--amber); }
+
+    .slider-row { padding: 2px 2px 0; min-height: 48px; }
+    .slider-head { display: flex; align-items: center; justify-content: space-between; height: 18px; font-size: 12px; }
+    .slider-name { color: var(--text); display: flex; align-items: center; }
+    .slider-row.modified .slider-name::after {
+      content: ""; display: inline-block; width: 6px; height: 6px;
+      border-radius: 50%; background: var(--amber); margin-inline-start: 6px;
+    }
+    .slider-val { color: var(--muted); font-variant-numeric: tabular-nums; direction: ltr; }
+    .slider-track-wrap { height: 40px; display: flex; align-items: center; position: relative; }
+    .mid-tick {
+      position: absolute; left: 50%; top: 50%; width: 2px; height: 12px;
+      background: #7A8999; border-radius: 1px; transform: translate(-50%, -50%); pointer-events: none;
+    }
+    input[type=range] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 40px; margin: 0; background: transparent;
+      touch-action: none; direction: ltr;
+    }
+    input[type=range]:focus { outline: none; }
+    input[type=range]::-webkit-slider-runnable-track {
+      height: 4px; border-radius: 2px;
+      background: linear-gradient(to right, var(--cyan) 0%, var(--cyan) var(--fill, 50%), #4B5665 var(--fill, 50%), #4B5665 100%);
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 22px; height: 22px; border-radius: 50%; margin-top: -9px;
+      background: #E8F7FA; border: 3px solid var(--cyan);
+      box-shadow: 0 1px 5px rgba(0,0,0,.6);
+    }
+    input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #4B5665; }
+    input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--cyan); }
+    input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #E8F7FA; border: 3px solid var(--cyan); }
+
+    .preset-grid { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; scrollbar-width: none; }
+    .preset-grid::-webkit-scrollbar { display: none; }
+    .preset-card {
+      flex: 0 0 auto; width: 74px; min-height: 74px; border-radius: 10px;
+      border: 1px solid var(--line); background: linear-gradient(145deg, #24313D, #485C6B 55%, #C9A06A);
+      display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch;
+      overflow: hidden; text-align: center;
+    }
+    .preset-card:nth-child(3n+2) { background: linear-gradient(145deg, #1D2A3A, #35647A 55%, #8AC8D8); }
+    .preset-card:nth-child(3n+3) { background: linear-gradient(145deg, #2C2420, #7A5C46 55%, #D9B991); }
+    .preset-card.active { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(90,210,230,.45); }
+    .preset-card b {
+      font-size: 10px; font-weight: 600; padding: 4px 3px;
+      background: rgba(10,14,20,.72); color: #fff;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hint { font-size: 12px; color: var(--muted); line-height: 1.5; padding: 6px 4px; }
+
+    /* ---- Overlays ---- */
+    #busy, #empty {
+      position: absolute; inset: 0; z-index: 6;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      background: rgba(12,16,22,.86); text-align: center; padding: 24px;
+    }
+    #empty { display: none; background: #10151B; }
+    #empty.show, #busy.show { display: flex; }
+    .spinner {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 3px solid #354452; border-top-color: var(--cyan);
+      animation: spin .9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .big-btn {
+      min-height: 48px; padding: 0 24px; border-radius: 12px;
+      background: var(--blue); color: #fff; font-weight: 600; font-size: 15px;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    #badge-compare, #badge-zoom, #badge-busy {
+      position: absolute; z-index: 5; pointer-events: none;
+      padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      background: rgba(10,14,20,.78); color: #fff; border: 1px solid rgba(255,255,255,.14);
+      display: none;
+    }
+    #badge-compare { top: 12px; left: 12px; color: var(--amber); border-color: rgba(240,180,74,.5); }
+    #badge-zoom { top: 12px; right: 12px; }
+    #badge-busy { bottom: 10px; left: 12px; color: var(--cyan); }
+    #toast {
+      position: absolute; z-index: 30; bottom: 12px; left: 50%; transform: translateX(-50%);
+      max-width: 90%; padding: 9px 14px; border-radius: 10px;
+      background: rgba(24,32,42,.96); border: 1px solid var(--line); color: var(--text);
+      font-size: 13px; text-align: center; display: none; pointer-events: none;
+    }
+    #lightcraft_status { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
   </style>
 </head>
 <body>
-  <canvas id="lightcraft_canvas"></canvas>
-  <div id="lightcraft_loading">Loading LightCraft…</div>
+<div id="app" class="no-tool">
+  <header id="topbar">
+    <button id="btn-back" class="tbtn" aria-label="رجوع" title="رجوع"></button>
+    <div id="title-wrap">
+      <div id="app-title">LightCraft<i id="dirty-dot"></i></div>
+      <div id="photo-info">جارٍ التحميل…</div>
+    </div>
+    <button id="btn-compare" class="tbtn" aria-label="مقارنة قبل/بعد" title="مقارنة قبل/بعد"></button>
+    <button id="btn-menu" class="tbtn" aria-label="المزيد" title="المزيد"></button>
+    <button id="btn-export" class="tbtn" aria-label="تصدير" title="تصدير"></button>
+  </header>
+
+  <section id="stage" aria-label="معاينة الصورة">
+    <canvas id="lightcraft_canvas" data-host="page"></canvas>
+    <div id="gesture-layer"></div>
+    <div id="badge-compare">الأصل (قبل)</div>
+    <div id="badge-zoom"></div>
+    <div id="badge-busy">جارٍ المعالجة…</div>
+    <div id="busy" class="show"><div class="spinner"></div><div>جارٍ تشغيل LightCraft…</div></div>
+    <div id="empty">
+      <svg class="brand-mark" viewBox="0 0 48 48" style="width:48px;height:48px"><circle cx="24" cy="24" r="18"/><circle cx="24" cy="24" r="11"/><path d="M24 18l6 6-6 6-6-6z"/></svg>
+      <div style="font-size:17px;font-weight:700">LightCraft</div>
+      <div class="hint">لا توجد صور في المكتبة بعد.<br>استورد صورك للبدء في التحرير غير الإتلافي.</div>
+      <button id="btn-empty-import" class="big-btn">استيراد الصور</button>
+    </div>
+    <div id="toast"></div>
+  </section>
+
+  <section id="tool-panel" aria-label="أدوات التحرير"></section>
+  <nav id="toolbar" aria-label="شريط الأدوات"></nav>
+
+  <div id="menu">
+    <button id="mi-undo" class="menu-item"></button>
+    <button id="mi-redo" class="menu-item"></button>
+    <div class="menu-sep"></div>
+    <button id="mi-import" class="menu-item"></button>
+    <button id="mi-backup" class="menu-item"></button>
+    <button id="mi-reset" class="menu-item"></button>
+    <div class="menu-sep"></div>
+    <button id="mi-fit" class="menu-item"></button>
+  </div>
   <div id="lightcraft_status" aria-live="polite"></div>
-  <script type="module">
-    import init, { start, command } from "./lightcraft_web.js";
-    (async () => {
-      // The Chinese font is a separate file: embedding it would exceed the host's WASM size limit.
-      // Font-free development builds can still run, with the same missing-glyph warning as before.
-      const chineseFont = fetch("./lightcraft_zh_hans.otf")
-        .then(async response => response.ok ? new Uint8Array(await response.arrayBuffer()) : new Uint8Array())
-        .catch(() => new Uint8Array());
-      // Compile once; the render workers (worker.js) instantiate the same compiled module.
-      const [module, font] = await Promise.all([
-        WebAssembly.compileStreaming(fetch("./lightcraft_web_bg.wasm")),
-        chineseFont,
-      ]);
-      globalThis.lightcraftModule = module;
-      await init({ module_or_path: module });
-      // automation: `await lightcraft.command("library.info", "{}")` → JSON text
-      globalThis.lightcraft = { command };
-      start(font);
-    })().catch((e) => {
-      console.error(e);
-      const el = document.getElementById("lightcraft_loading");
-      if (el) el.textContent = "LightCraft failed to load: " + e;
+</div>
+
+<script>
+/* --------------------------------------------------------------------------
+ * 1) DPR cap before WASM/eframe initialises.
+ *    eframe observes the canvas via ResizeObserver; removing the physical
+ *    devicePixelContentBoxSize entry makes it use contentBoxSize * DPR, so
+ *    capping window.devicePixelRatio consistently caps the WebGL backing
+ *    store to at most ~1920px on the long side (avoids excessive texture
+ *    memory and compositing glitches on high-DPR phones). Full-resolution
+ *    export is unaffected: it reads the original photo, not the canvas.
+ * ------------------------------------------------------------------------ */
+(function () {
+  try { delete ResizeObserverEntry.prototype.devicePixelContentBoxSize; } catch (e) {}
+  try {
+    var real = window.devicePixelRatio || 1;
+    Object.defineProperty(window, 'devicePixelRatio', {
+      configurable: true,
+      get: function () {
+        var st = document.getElementById('stage');
+        var side = st ? Math.max(st.clientWidth, st.clientHeight) : Math.max(window.innerWidth, window.innerHeight);
+        var limit = side > 0 ? 1920 / side : 1.5;
+        return Math.max(0.75, Math.min(real, 1.5, limit));
+      }
     });
-  </script>
+  } catch (e) {}
+})();
+
+/* --------------------------------------------------------------------------
+ * 2) Native insets bridge (statusBars | navigationBars | displayCutout).
+ * ------------------------------------------------------------------------ */
+window.LightCraftNative = {
+  setInsets: function (top, right, bottom, left) {
+    var r = document.documentElement.style;
+    r.setProperty('--sat', Math.max(24, top) + 'px');
+    r.setProperty('--sab', Math.max(16, bottom) + 'px');
+    r.setProperty('--sal', Math.max(0, left) + 'px');
+    r.setProperty('--sar', Math.max(0, right) + 'px');
+  }
+};
+
+/* --------------------------------------------------------------------------
+ * 3) Icons — original 1.85px line icons, no third-party/Adobe assets.
+ * ------------------------------------------------------------------------ */
+var P = '<svg viewBox="0 0 24 24" class="icon">';
+var ICON = {
+  back: P + '<path d="M20 12H4m6-6-6 6 6 6"/></svg>',
+  compare: P + '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/></svg>',
+  menu: P + '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
+  export: P + '<path d="M12 16V4m-4 4 4-4 4 4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
+  undo: P + '<path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12"/></svg>',
+  redo: P + '<path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12"/></svg>',
+  import: P + '<path d="M12 4v12m-4-4 4 4 4-4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
+  backup: P + '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v6h7V4M8 20v-6h8v6"/></svg>',
+  reset: P + '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/></svg>',
+  fit: P + '<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',
+  auto: P + '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  crop: P + '<path d="M7 3v14h14M3 7h14v14"/></svg>',
+  light: P + '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>',
+  color: P + '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg>',
+  effects: P + '<circle cx="12" cy="12" r="9"/><path d="M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>',
+  details: P + '<path d="M4 17 10 8l4 5 2-3 4 7z"/><circle cx="8" cy="6" r="2"/></svg>',
+  presets: P + '<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="15" width="7" height="5" rx="1"/><rect x="14" y="15" width="7" height="5" rx="1"/></svg>',
+  rotateL: P + '<path d="M4 10a8 8 0 1 1 2 7M4 4v6h6"/></svg>',
+  rotateR: P + '<path d="M20 10a8 8 0 1 0-2 7M20 4v6h-6"/></svg>',
+  flipH: P + '<path d="M12 3v18M8 7 4 12l4 5V7zm8 0 4 5-4 5V7z"/></svg>',
+  flipV: P + '<path d="M3 12h18M7 8l5-4 5 4H7zm0 8 5 4 5-4H7z"/></svg>'
+};
+
+/* --------------------------------------------------------------------------
+ * 4) Command bridge (data-host="page", FIFO responses).
+ * ------------------------------------------------------------------------ */
+var canvas = document.getElementById('lightcraft_canvas');
+var pending = [];
+var ready = false;
+var startTime = Date.now();
+
+function parseValue(v) {
+  if (v === undefined || v === null || v === '') return null;
+  try { return JSON.parse(v); } catch (e) { return v; }
+}
+canvas.addEventListener('lightcraft:response', function (e) {
+  var d = e.detail || {};
+  var item = pending.shift();
+  if (!item) return;
+  if (d.ok) item.resolve(parseValue(d.value));
+  else item.reject(new Error(String(d.value || 'command failed')));
+});
+function cmd(id, params) {
+  if (!ready) return Promise.resolve(null);
+  return new Promise(function (resolve, reject) {
+    pending.push({ resolve: resolve, reject: reject });
+    canvas.dispatchEvent(new CustomEvent('lightcraft:cmd', {
+      detail: { id: id, params: JSON.stringify(params || {}) }
+    }));
+  });
+}
+function cmdSafe(id, params) {
+  return cmd(id, params).catch(function (e) { console.warn(id, e.message); return null; });
+}
+
+function mimeFor(name) {
+  var ext = String(name || '').toLowerCase().split('.').pop();
+  if (ext === 'png') return 'image/png';
+  if (ext === 'zip') return 'application/zip';
+  if (ext === 'tif' || ext === 'tiff') return 'image/tiff';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'avif') return 'image/avif';
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  return 'application/octet-stream';
+}
+canvas.addEventListener('lightcraft:save', function (e) {
+  var d = e.detail || {};
+  var name = d.name || 'lightcraft-export.jpg';
+  var buf = d.bytes;
+  try {
+    var u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    if (window.LightCraftExport && window.LightCraftExport.saveBytes) {
+      window.LightCraftExport.saveBytes(name, mimeFor(name), u8);
+    } else {
+      throw new Error('native bridge missing');
+    }
+  } catch (err) {
+    console.error('save failed', err);
+    toast('تعذّر حفظ الملف — تحقق من المساحة');
+  }
+});
+canvas.addEventListener('lightcraft:dirty', function (e) {
+  document.getElementById('dirty-dot').classList.toggle('on', !!(e.detail && e.detail.dirty));
+});
+canvas.addEventListener('lightcraft:failed', function (e) {
+  document.getElementById('busy').classList.remove('show');
+  toast('تعذّر بدء المحرك: ' + ((e.detail && e.detail.error) || 'خطأ غير معروف'));
+});
+
+/* --------------------------------------------------------------------------
+ * 5) UI state & tool definitions.
+ * ------------------------------------------------------------------------ */
+var S = {
+  tool: null,
+  photos: [],
+  activeId: null,
+  presets: [],
+  presetId: null,
+  presetAmount: 100,
+  hslBand: 'red',
+  controls: {},       // controlId -> metadata from develop.controls
+  controlValues: {},  // controlId -> current value
+  interacting: false,
+  pendingSet: null,
+  rafSet: 0,
+  compareOn: false,
+  zoomPct: 100,
+  fitPct: 100,
+  pan: [0.5, 0.5],
+  menuOpen: false
+};
+
+var TOOLS = [
+  { id: 'auto',    label: 'تلقائي',  icon: ICON.auto },
+  { id: 'crop',    label: 'قص',      icon: ICON.crop },
+  { id: 'light',   label: 'إضاءة',   icon: ICON.light },
+  { id: 'color',   label: 'لون',     icon: ICON.color },
+  { id: 'effects', label: 'تأثيرات', icon: ICON.effects },
+  { id: 'details', label: 'تفاصيل',  icon: ICON.details },
+  { id: 'presets', label: 'فلاتر',   icon: ICON.presets }
+];
+
+var C = function (id, label, min, max, step, def, center) {
+  return { id: id, label: label, min: min, max: max, step: step, def: def, center: !!center };
+};
+var LIGHT = [
+  C('light.exposure', 'التعريض', -5, 5, 0.01, 0, true),
+  C('light.contrast', 'التباين', -100, 100, 1, 0, true),
+  C('light.highlights', 'الإضاءات', -100, 100, 1, 0, true),
+  C('light.shadows', 'الظلال', -100, 100, 1, 0, true),
+  C('light.whites', 'البياض', -100, 100, 1, 0, true),
+  C('light.blacks', 'الأسود', -100, 100, 1, 0, true)
+];
+var CURVE = [
+  C('curve.highlights', 'منحنى: الإضاءات', -100, 100, 1, 0, true),
+  C('curve.lights', 'منحنى: الأضواء', -100, 100, 1, 0, true),
+  C('curve.darks', 'منحنى: الداكنات', -100, 100, 1, 0, true),
+  C('curve.shadows', 'منحنى: الظلال', -100, 100, 1, 0, true)
+];
+var COLOR = [
+  C('wb.temp', 'الحرارة', 2000, 50000, 50, 6500, false),
+  C('wb.tint', 'الصبغة', -150, 150, 1, 0, true),
+  C('color.vibrance', 'الحيوية', -100, 100, 1, 0, true),
+  C('color.saturation', 'التشبّع', -100, 100, 1, 0, true)
+];
+var HSL_BANDS = [
+  ['red', 'أحمر'], ['orange', 'برتقالي'], ['yellow', 'أصفر'], ['green', 'أخضر'],
+  ['aqua', 'سماوي'], ['blue', 'أزرق'], ['purple', 'بنفسجي'], ['magenta', 'أرجواني']
+];
+var HSL = function (band) {
+  return [
+    C('mixer.' + band + '.hue', 'الدرجة', -100, 100, 1, 0, true),
+    C('mixer.' + band + '.sat', 'التشبّع', -100, 100, 1, 0, true),
+    C('mixer.' + band + '.lum', 'الإضاءة', -100, 100, 1, 0, true)
+  ];
+};
+var EFFECTS = [
+  C('effects.texture', 'الملمس', -100, 100, 1, 0, true),
+  C('effects.clarity', 'الوضوح', -100, 100, 1, 0, true),
+  C('effects.dehaze', 'إزالة الضباب', -100, 100, 1, 0, true),
+  C('vignette.amount', 'التعتيم الحافّي', -100, 100, 1, 0, true),
+  C('vignette.midpoint', 'نقطة الوسط', 0, 100, 1, 50, false),
+  C('vignette.feather', 'النعومة', 0, 100, 1, 50, false),
+  C('grain.amount', 'الحبيبات', 0, 100, 1, 0, false),
+  C('grain.size', 'حجم الحبيبات', 0, 100, 1, 25, false)
+];
+var DETAILS = [
+  C('detail.sharpenAmount', 'الحدّة', 0, 150, 1, 0, false),
+  C('detail.sharpenRadius', 'نصف القطر', 0.5, 3, 0.1, 1, false),
+  C('detail.sharpenDetail', 'التفاصيل', 0, 100, 1, 25, false),
+  C('detail.nrLuminance', 'تقليل الضجيج', 0, 100, 1, 0, false),
+  C('detail.nrColor', 'ضجيج الألوان', 0, 100, 1, 0, false)
+];
+
+var appEl = document.getElementById('app');
+var panelEl = document.getElementById('tool-panel');
+var barEl = document.getElementById('toolbar');
+var busyEl = document.getElementById('busy');
+var emptyEl = document.getElementById('empty');
+var toastTimer = 0;
+function toast(msg) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.style.display = 'none'; }, 2600);
+}
+function setStatus(msg) { document.getElementById('lightcraft_status').textContent = msg; }
+
+/* --------------------------------------------------------------------------
+ * 6) Top bar & menu.
+ * ------------------------------------------------------------------------ */
+function setBtn(id, svg, fn) {
+  var b = document.getElementById(id);
+  b.innerHTML = svg;
+  b.addEventListener('click', fn);
+}
+setBtn('btn-back', ICON.back, function () {
+  if (S.menuOpen) { toggleMenu(false); return; }
+  if (S.tool) { selectTool(null); return; }
+  if (S.compareOn) { toggleCompare(false); return; }
+  if (S.zoomPct > S.fitPct * 1.02) { zoomFit(); return; }
+  // Signal Android: no more in-app back steps → finish.
+  if (window.LightCraftExport && window.LightCraftExport.exitApp) window.LightCraftExport.exitApp();
+});
+document.getElementById('btn-compare').innerHTML = ICON.compare;
+document.getElementById('btn-compare').addEventListener('click', function () { toggleCompare(!S.compareOn); });
+document.getElementById('btn-export').innerHTML = ICON.export;
+document.getElementById('btn-export').addEventListener('click', doExport);
+document.getElementById('btn-menu').innerHTML = ICON.menu;
+document.getElementById('btn-menu').addEventListener('click', function () { toggleMenu(!S.menuOpen); });
+
+var MENU = [
+  ['mi-undo', ICON.undo, 'تراجع', function () { cmdSafe('edit.undo'); refreshValues(); }],
+  ['mi-redo', ICON.redo, 'إعادة', function () { cmdSafe('edit.redo'); refreshValues(); }],
+  ['mi-import', ICON.import, 'استيراد صور', function () { cmdSafe('file.addPhotos', {}); }],
+  ['mi-backup', ICON.backup, 'نسخة احتياطية للمكتبة', function () { cmdSafe('file.backupLibrary', {}); }],
+  ['mi-reset', ICON.reset, 'إعادة ضبط التعديلات', function () { cmdSafe('develop.reset', {}); refreshValues(); }],
+  ['mi-fit', ICON.fit, 'ملاءمة الصورة', function () { zoomFit(); }]
+];
+MENU.forEach(function (m) {
+  var b = document.getElementById(m[0]);
+  b.innerHTML = '<svg viewBox="0 0 24 24" class="icon icon-sm">' + m[1].replace(/^<svg[^>]*>/, '').replace('</svg>', '') + '</svg><span>' + m[2] + '</span>';
+  b.addEventListener('click', function () { toggleMenu(false); m[3](); });
+});
+function toggleMenu(open) {
+  S.menuOpen = open;
+  document.getElementById('menu').classList.toggle('open', open);
+  document.getElementById('btn-menu').classList.toggle('active', open);
+}
+document.addEventListener('pointerdown', function (e) {
+  if (S.menuOpen && !document.getElementById('menu').contains(e.target) && e.target.id !== 'btn-menu') toggleMenu(false);
+});
+document.getElementById('btn-empty-import').addEventListener('click', function () { cmdSafe('file.addPhotos', {}); });
+
+function toggleCompare(on) {
+  if (S.compareOn === on) return;
+  S.compareOn = on;
+  cmdSafe('view.showOriginal', {});
+  document.getElementById('btn-compare').classList.toggle('active', on);
+  document.getElementById('badge-compare').style.display = on ? 'block' : 'none';
+}
+function zoomFit() {
+  S.zoomPct = S.fitPct = computeFitPct();
+  S.pan = [0.5, 0.5];
+  cmdSafe('view.navigate', { zoom: 'fit', pan: [0.5, 0.5] });
+  updateZoomBadge();
+}
+function computeFitPct() {
+  var p = activePhoto();
+  var st = document.getElementById('stage');
+  if (!p || !p.width || !p.height || !st.clientWidth || !st.clientHeight) return 100;
+  var dpr = window.devicePixelRatio || 1;
+  return Math.max(10, Math.min((st.clientWidth * dpr / p.width), (st.clientHeight * dpr / p.height)) * 100);
+}
+function updateZoomBadge() {
+  var b = document.getElementById('badge-zoom');
+  var z = Math.round(S.zoomPct / Math.max(S.fitPct, 1) * 100);
+  if (z > 103) { b.textContent = z + '%'; b.style.display = 'block'; }
+  else b.style.display = 'none';
+}
+function activePhoto() {
+  for (var i = 0; i < S.photos.length; i++) if (S.photos[i].id === S.activeId) return S.photos[i];
+  return null;
+}
+function doExport() {
+  if (!S.activeId) { toast('لا توجد صورة للتصدير'); return; }
+  toast('جارٍ التصدير بالدقة الكاملة…');
+  setStatus('exporting');
+  cmdSafe('app.export', { ids: [S.activeId] }).then(function () {
+    setStatus('');
+  });
+}
+
+/* --------------------------------------------------------------------------
+ * 7) Slider creation & drag interaction (low-res draft during drag).
+ * ------------------------------------------------------------------------ */
+function fmtVal(v, step) {
+  if (step < 0.1) return Number(v).toFixed(2);
+  if (step < 1) return Number(v).toFixed(1);
+  return String(Math.round(v));
+}
+function sliderRow(def) {
+  var meta = S.controls[def.id] || {};
+  var min = typeof meta.min === 'number' ? meta.min : def.min;
+  var max = typeof meta.max === 'number' ? meta.max : def.max;
+  var step = typeof meta.step === 'number' && meta.step > 0 ? meta.step : def.step;
+  var defVal = typeof meta.default === 'number' ? meta.default : def.def;
+  var val = typeof S.controlValues[def.id] === 'number' ? S.controlValues[def.id] : defVal;
+  var row = document.createElement('div');
+  row.className = 'slider-row';
+  row.dataset.control = def.id;
+  row.dataset.default = String(defVal);
+  row.title = 'نقر مزدوج لإعادة الضبط';
+  row.innerHTML =
+    '<div class="slider-head"><span class="slider-name">' + def.label + '</span>' +
+    '<span class="slider-val">' + fmtVal(val, step) + '</span></div>' +
+    '<div class="slider-track-wrap">' + (def.center ? '<div class="mid-tick"></div>' : '') +
+    '<input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"></div>';
+  var input = row.querySelector('input');
+  function updateFill() {
+    var pct = (Number(input.value) - min) / (max - min) * 100;
+    input.style.setProperty('--fill', Math.max(0, Math.min(100, pct)) + '%');
+    row.querySelector('.slider-val').textContent = fmtVal(Number(input.value), step);
+    row.classList.toggle('modified', Math.abs(Number(input.value) - defVal) > (step / 2));
+  }
+  updateFill();
+  input.addEventListener('pointerdown', function () {
+    if (!S.interacting) {
+      S.interacting = true;
+      cmdSafe('develop.beginInteraction', { label: def.label });
+    }
+  });
+  input.addEventListener('input', function () {
+    updateFill();
+    S.pendingSet = { control: def.id, value: Number(input.value) };
+    if (!S.rafSet) S.rafSet = requestAnimationFrame(flushSet);
+  });
+  input.addEventListener('change', endAnyInteraction);
+  var lastTap = 0;
+  function zeroSlider() {
+    input.value = String(defVal);
+    updateFill();
+    S.controlValues[def.id] = defVal;
+    cmdSafe('develop.set', { control: def.id, value: defVal });
+    markToolEdits();
+  }
+  input.addEventListener('pointerup', function (e) {
+    if (e.pointerType === 'touch') {
+      var now = Date.now();
+      if (now - lastTap < 320) { lastTap = 0; zeroSlider(); }
+      else lastTap = now;
+    }
+    endAnyInteraction();
+  });
+  input.addEventListener('dblclick', function (e) {
+    if (e.pointerType === 'touch') return; // handled by double tap above
+    zeroSlider();
+  });
+  return row;
+}
+function endAnyInteraction() {
+  if (!S.interacting) return;
+  flushSet();
+  cmdSafe('develop.endInteraction', {});
+  S.interacting = false;
+}
+window.addEventListener('pointerup', endAnyInteraction);
+window.addEventListener('pointercancel', endAnyInteraction);
+function flushSet() {
+  S.rafSet = 0;
+  if (!S.pendingSet) return;
+  var p = S.pendingSet;
+  S.pendingSet = null;
+  S.controlValues[p.control] = p.value;
+  cmdSafe('develop.set', p);
+  markToolEdits();
+}
+function sectionTitle(text) {
+  var d = document.createElement('div');
+  d.className = 'section-title';
+  d.textContent = text;
+  return d;
+}
+function chipRow(items, active, onPick) {
+  var row = document.createElement('div');
+  row.className = 'chip-row';
+  items.forEach(function (it) {
+    var b = document.createElement('button');
+    b.className = 'chip' + (it[0] === active ? ' active' : '');
+    b.textContent = it[1];
+    b.addEventListener('click', function () {
+      Array.prototype.forEach.call(row.children, function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      onPick(it[0]);
+    });
+    row.appendChild(b);
+  });
+  return row;
+}
+function actionRow(items) {
+  var row = document.createElement('div');
+  row.className = 'action-row';
+  items.forEach(function (it) {
+    var b = document.createElement('button');
+    b.className = 'action-btn' + (it.cls ? ' ' + it.cls : '');
+    b.innerHTML = (it.icon ? '<svg viewBox="0 0 24 24" class="icon icon-sm">' + it.icon.replace(/^<svg[^>]*>/, '').replace('</svg>', '') + '</svg>' : '') + '<span>' + it.label + '</span>';
+    b.addEventListener('click', it.fn);
+    row.appendChild(b);
+  });
+  return row;
+}
+
+/* --------------------------------------------------------------------------
+ * 8) Build the seven tools.
+ * ------------------------------------------------------------------------ */
+function renderTool() {
+  panelEl.innerHTML = '';
+  if (!S.tool) { appEl.classList.add('no-tool'); return; }
+  appEl.classList.remove('no-tool');
+  var t = S.tool;
+  if (t === 'auto') {
+    panelEl.appendChild(sectionTitle('تلقائي'));
+    panelEl.appendChild(actionRow([
+      { label: 'تطبيق التلقائي', cls: 'primary', fn: function () {
+          cmdSafe('develop.auto', {}).then(function (r) {
+            // On WASM the task runs synchronously inside the command; the short defer only
+            // covers builds where Auto Settings is offloaded to a worker.
+            if (r && r.pending) setTimeout(refreshValues, 250);
+            else refreshValues();
+          });
+        } },
+      { label: 'إعادة ضبط', cls: 'warn', fn: function () { cmdSafe('develop.reset', {}).then(refreshValues); } }
+    ]));
+    panelEl.appendChild(hintEl('يحلّل الصورة ويضبط التعريض والتباين والإضاءات والظلال والحيوية والتشبّع تلقائياً كخطوة تراجع واحدة.'));
+  } else if (t === 'crop') {
+    panelEl.appendChild(sectionTitle('النسبة'));
+    panelEl.appendChild(chipRow([
+      ['free', 'حر'], ['original', 'أصلي'], ['1x1', '1:1'], ['4x5', '4:5'], ['16x9', '16:9']
+    ], 'original', function (a) { cmdSafe('crop.aspect', { aspect: a }); }));
+    panelEl.appendChild(sectionTitle('تدوير وقلب'));
+    panelEl.appendChild(actionRow([
+      { icon: ICON.rotateL, label: 'يسار', fn: function () { cmdSafe('photo.rotateLeft', {}); } },
+      { icon: ICON.rotateR, label: 'يمين', fn: function () { cmdSafe('photo.rotateRight', {}); } },
+      { icon: ICON.flipH, label: 'أفقي', fn: function () { cmdSafe('photo.flipHorizontal', {}); } },
+      { icon: ICON.flipV, label: 'عمودي', fn: function () { cmdSafe('photo.flipVertical', {}); } }
+    ]));
+    panelEl.appendChild(sectionTitle('الميل'));
+    panelEl.appendChild(sliderRow(C('crop.angle', 'الزاوية', -45, 45, 0.1, 0, true)));
+  } else if (t === 'light') {
+    panelEl.appendChild(sectionTitle('الإضاءة'));
+    LIGHT.forEach(function (d) { panelEl.appendChild(sliderRow(d)); });
+    panelEl.appendChild(sectionTitle('منحنى النغمات (نقاط RGB)'));
+    CURVE.forEach(function (d) { panelEl.appendChild(sliderRow(d)); });
+  } else if (t === 'color') {
+    panelEl.appendChild(sectionTitle('التوازن واللون'));
+    COLOR.forEach(function (d) { panelEl.appendChild(sliderRow(d)); });
+    panelEl.appendChild(sectionTitle('HSL — النطاق'));
+    panelEl.appendChild(chipRow(HSL_BANDS, S.hslBand, function (band) {
+      S.hslBand = band; renderTool();
+    }));
+    HSL(S.hslBand).forEach(function (d) { panelEl.appendChild(sliderRow(d)); });
+  } else if (t === 'effects') {
+    panelEl.appendChild(sectionTitle('التأثيرات'));
+    EFFECTS.slice(0, 3).forEach(function (d) { panelEl.appendChild(sliderRow(d)); });
+    panelEl.appendChild(sectionTitle('التعتيم الحافّي'));
+    EFFECTS.slice(3, 6).forEach(function (d) { panelEl.appendChild(sliderRow(d)); });
+    panelEl.appendChild(sectionTitle('الحبيبات'));
+    EFFECTS.slice(6).forEach(function (d) { panelEl.appendChild(sliderRow(d)); });
+  } else if (t === 'details') {
+    panelEl.appendChild(sectionTitle('الحدّة'));
+    DETAILS.slice(0, 3).forEach(function (d) { panelEl.appendChild(sliderRow(d)); });
+    panelEl.appendChild(sectionTitle('تقليل الضجيج'));
+    DETAILS.slice(3).forEach(function (d) { panelEl.appendChild(sliderRow(d)); });
+  } else if (t === 'presets') {
+    panelEl.appendChild(sectionTitle('الفلاتر'));
+    var grid = document.createElement('div');
+    grid.className = 'preset-grid';
+    if (!S.presets.length) grid.appendChild(hintEl('لا توجد فلاتر متاحة.'));
+    S.presets.forEach(function (p) {
+      var card = document.createElement('button');
+      card.className = 'preset-card' + (S.presetId === p.id ? ' active' : '');
+      var b = document.createElement('b');
+      b.textContent = p.name;
+      card.appendChild(b);
+      card.addEventListener('click', function () {
+        S.presetId = p.id;
+        Array.prototype.forEach.call(grid.children, function (x) { x.classList.remove('active'); });
+        card.classList.add('active');
+        cmdSafe('preset.apply', { id: p.id, amount: S.presetAmount }).then(refreshValues);
+      });
+      grid.appendChild(card);
+    });
+    panelEl.appendChild(grid);
+    panelEl.appendChild(sectionTitle('قوة الفلتر'));
+    panelEl.appendChild(hintEl('تغيير القوة يعيد تطبيق الفلتر من الإعدادات الأصلية للصورة، فيستبدل التعديلات اليدوية السابقة.'));
+    var strength = sliderRow(C('preset.strength', 'القوة', 0, 100, 1, 100, false));
+    var inp = strength.querySelector('input');
+    // Applying a preset composes on current settings: reset first, then apply at the chosen strength.
+    inp.addEventListener('change', function () {
+      S.presetAmount = Number(inp.value);
+      if (!S.presetId) return;
+      cmdSafe('develop.beginInteraction', { label: 'قوة الفلتر' })
+        .then(function () { return cmdSafe('develop.reset', {}); })
+        .then(function () { return cmdSafe('preset.apply', { id: S.presetId, amount: S.presetAmount }); })
+        .then(function () { return cmdSafe('develop.endInteraction', {}); })
+        .then(refreshValues);
+    });
+    panelEl.appendChild(strength);
+  }
+  markToolEdits();
+}
+function hintEl(text) {
+  var d = document.createElement('div');
+  d.className = 'hint';
+  d.textContent = text;
+  return d;
+}
+function markToolEdits() {
+  Array.prototype.forEach.call(barEl.children, function (b) {
+    var t = b.dataset.tool;
+    var has = false;
+    var list = [];
+    if (t === 'light') list = LIGHT.concat(CURVE);
+    else if (t === 'color') list = COLOR.concat(HSL('red'), HSL('orange'), HSL('yellow'), HSL('green'), HSL('aqua'), HSL('blue'), HSL('purple'), HSL('magenta'));
+    else if (t === 'effects') list = EFFECTS;
+    else if (t === 'details') list = DETAILS;
+    else if (t === 'crop') list = [C('crop.angle', '', -45, 45, 0.1, 0, true)];
+    list.forEach(function (d) {
+      var v = S.controlValues[d.id];
+      var meta = S.controls[d.id] || {};
+      var def = typeof meta.default === 'number' ? meta.default : d.def;
+      if (typeof v === 'number' && Math.abs(v - def) > 0.001) has = true;
+    });
+    b.classList.toggle('has-edits', has);
+  });
+  Array.prototype.forEach.call(panelEl.querySelectorAll('.slider-row'), function (row) {
+    var val = S.controlValues[row.dataset.control];
+    var def = Number(row.dataset.default);
+    row.classList.toggle('modified', typeof val === 'number' && Math.abs(val - def) > 0.001);
+  });
+}
+function selectTool(id) {
+  S.tool = (S.tool === id) ? null : id;
+  Array.prototype.forEach.call(barEl.children, function (b) {
+    b.classList.toggle('active', b.dataset.tool === S.tool);
+  });
+  renderTool();
+}
+function buildToolbar() {
+  barEl.innerHTML = '';
+  TOOLS.forEach(function (t) {
+    var b = document.createElement('button');
+    b.className = 'tool-btn';
+    b.dataset.tool = t.id;
+    b.innerHTML = t.icon + '<span>' + t.label + '</span>';
+    b.setAttribute('aria-label', t.label);
+    b.addEventListener('click', function () { selectTool(t.id); });
+    barEl.appendChild(b);
+  });
+}
+
+/* --------------------------------------------------------------------------
+ * 9) Gesture layer: two-finger pinch zoom/pan, long-press compare,
+ *    double-tap zoom, swipe between photos at fit zoom.
+ * ------------------------------------------------------------------------ */
+var gesture = document.getElementById('gesture-layer');
+var G = {
+  touches: {}, n: 0,
+  holdTimer: 0, holdStarted: false,
+  startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false, swipe: 0,
+  pinchD0: 0, pinchMx0: 0, pinchMy0: 0, pinchZoom0: 100, pinchPan0: [0.5, 0.5],
+  panX0: 0, panY0: 0, panBase: [0.5, 0.5],
+  lastTap: 0, navRaf: 0, pendingNav: null
+};
+function scheduleNav() {
+  if (G.navRaf) return;
+  G.navRaf = requestAnimationFrame(function () {
+    G.navRaf = 0;
+    if (G.pendingNav) {
+      cmdSafe('view.navigate', G.pendingNav);
+      G.pendingNav = null;
+    }
+  });
+}
+function cancelHold() {
+  clearTimeout(G.holdTimer);
+  if (G.holdStarted) { toggleCompare(false); G.holdStarted = false; }
+}
+function switchPhoto(delta) {
+  if (!S.photos.length || S.activeId == null) return;
+  var idx = -1;
+  for (var i = 0; i < S.photos.length; i++) if (S.photos[i].id === S.activeId) { idx = i; break; }
+  if (idx < 0) return;
+  var next = (idx + delta + S.photos.length) % S.photos.length;
+  var id = S.photos[next].id;
+  S.activeId = id;
+  zoomFit();
+  cmdSafe('library.select', { ids: [id], active: id });
+  refreshValues();
+  updatePhotoInfo();
+}
+function touchList(e) {
+  var out = {};
+  for (var i = 0; i < e.touches.length; i++) {
+    var t = e.touches[i];
+    out[t.identifier] = { x: t.clientX, y: t.clientY };
+  }
+  return out;
+}
+function touchCoords(map) {
+  var a = [];
+  for (var k in map) a.push(map[k]);
+  return a;
+}
+gesture.addEventListener('touchstart', function (e) {
+  e.preventDefault();
+  if (S.menuOpen) toggleMenu(false);
+  G.touches = touchList(e);
+  G.n = e.touches.length;
+  if (G.n === 1) {
+    var t = touchCoords(G.touches)[0];
+    G.startX = t.x; G.startY = t.y; G.lastX = t.x; G.lastY = t.y;
+    G.moved = false; G.swipe = 0;
+    G.panX0 = t.x; G.panY0 = t.y; G.panBase = S.pan.slice();
+    cancelHold();
+    G.holdTimer = setTimeout(function () {
+      if (G.n === 1 && !G.moved) { G.holdStarted = true; toggleCompare(true); }
+    }, 420);
+  } else if (G.n === 2) {
+    cancelHold();
+    var a = touchCoords(G.touches);
+    G.pinchD0 = Math.max(8, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y));
+    G.pinchMx0 = (a[0].x + a[1].x) / 2;
+    G.pinchMy0 = (a[0].y + a[1].y) / 2;
+    G.pinchZoom0 = S.zoomPct;
+    G.pinchPan0 = S.pan.slice();
+  }
+}, { passive: false });
+
+gesture.addEventListener('touchmove', function (e) {
+  e.preventDefault();
+  G.touches = touchList(e);
+  var n = e.touches.length;
+  if (n !== G.n) { G.n = n; return; }
+  var a = touchCoords(G.touches);
+  if (n === 1) {
+    var dx = a[0].x - G.startX, dy = a[0].y - G.startY;
+    G.lastX = a[0].x; G.lastY = a[0].y;
+    if (Math.hypot(dx, dy) > 10) { G.moved = true; cancelHold(); }
+    if (G.moved && S.zoomPct <= S.fitPct * 1.02 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      G.swipe = dx < 0 ? 1 : -1;
+    }
+    if (G.moved && S.zoomPct > S.fitPct * 1.02) {
+      var p = activePhoto();
+      var scale = S.zoomPct / 100 * (window.devicePixelRatio || 1);
+      var nx = G.panBase[0] - (a[0].x - G.panX0) / Math.max(1, (p ? p.width : 3000) * scale);
+      var ny = G.panBase[1] - (a[0].y - G.panY0) / Math.max(1, (p ? p.height : 3000) * scale);
+      S.pan = [Math.max(0, Math.min(1, nx)), Math.max(0, Math.min(1, ny))];
+      G.pendingNav = { pan: S.pan };
+      scheduleNav();
+    }
+  } else if (n === 2) {
+    var d = Math.max(8, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y));
+    var mx = (a[0].x + a[1].x) / 2, my = (a[0].y + a[1].y) / 2;
+    var z = Math.max(S.fitPct, Math.min(800, G.pinchZoom0 * (d / G.pinchD0)));
+    S.zoomPct = z;
+    var p2 = activePhoto();
+    var sc = z / 100 * (window.devicePixelRatio || 1);
+    S.pan = [
+      Math.max(0, Math.min(1, G.pinchPan0[0] - (mx - G.pinchMx0) / Math.max(1, (p2 ? p2.width : 3000) * sc))),
+      Math.max(0, Math.min(1, G.pinchPan0[1] - (my - G.pinchMy0) / Math.max(1, (p2 ? p2.height : 3000) * sc)))
+    ];
+    G.pendingNav = { zoom: { percent: z }, pan: S.pan };
+    scheduleNav();
+    updateZoomBadge();
+  }
+}, { passive: false });
+
+gesture.addEventListener('touchend', function (e) {
+  e.preventDefault();
+  var wasSingle = G.n === 1;
+  var dx = G.startX, dy = G.startY;
+  var wasMoved = G.moved;
+  cancelHold();
+  G.touches = touchList(e);
+  G.n = e.touches.length;
+  if (G.n === 0 && wasSingle && G.swipe !== 0) {
+    var dir = G.swipe;
+    G.swipe = 0;
+    switchPhoto(dir);
+  } else if (G.n === 0 && wasSingle && !wasMoved) {
+    var now = Date.now();
+    if (now - G.lastTap < 300) {
+      if (S.zoomPct > S.fitPct * 1.02) zoomFit();
+      else {
+        S.zoomPct = Math.min(800, S.fitPct * 2.2);
+        cmdSafe('view.navigate', { zoom: { percent: S.zoomPct }, pan: [0.5, 0.5] });
+        updateZoomBadge();
+      }
+      G.lastTap = 0;
+    } else G.lastTap = now;
+  } else if (!wasMoved && G.n === 0) {
+    G.lastTap = 0;
+  }
+}, { passive: false });
+gesture.addEventListener('touchcancel', function () { cancelHold(); G.n = 0; G.touches = {}; }, { passive: false });
+
+/* Mouse support: long-press compare & double-click zoom (desktop/tablet). */
+var mouseHold = 0, mouseMoved = false, mouseX = 0, mouseY = 0, mouseDown = false;
+gesture.addEventListener('pointerdown', function (e) {
+  if (e.pointerType !== 'mouse') return;
+  mouseDown = true; mouseMoved = false; mouseX = e.clientX; mouseY = e.clientY;
+  mouseHold = setTimeout(function () { if (mouseDown && !mouseMoved) { G.holdStarted = true; toggleCompare(true); } }, 420);
+});
+gesture.addEventListener('pointermove', function (e) {
+  if (!mouseDown || e.pointerType !== 'mouse') return;
+  if (Math.hypot(e.clientX - mouseX, e.clientY - mouseY) > 10) { mouseMoved = true; clearTimeout(mouseHold); }
+});
+window.addEventListener('pointerup', function (e) {
+  if (e.pointerType !== 'mouse' || !mouseDown) return;
+  mouseDown = false; clearTimeout(mouseHold);
+  if (G.holdStarted) { toggleCompare(false); G.holdStarted = false; }
+});
+gesture.addEventListener('dblclick', function () {
+  if (S.zoomPct > S.fitPct * 1.02) zoomFit();
+  else {
+    S.zoomPct = Math.min(800, S.fitPct * 2.2);
+    cmdSafe('view.navigate', { zoom: { percent: S.zoomPct }, pan: [0.5, 0.5] });
+    updateZoomBadge();
+  }
+});
+
+/* --------------------------------------------------------------------------
+ * 10) Data refresh + loading/memory indicator.
+ * ------------------------------------------------------------------------ */
+function updatePhotoInfo() {
+  var p = activePhoto();
+  var el = document.getElementById('photo-info');
+  if (!p) { el.textContent = S.photos.length ? 'لا صورة نشطة' : 'لا توجد صور'; return; }
+  el.textContent = (p.fileName || 'صورة') + (p.width && p.height ? ' · ' + p.width + '×' + p.height : '');
+}
+var lastCatalogKey = '';
+function refreshCatalog() {
+  return cmdSafe('catalog.query', {}).then(function (r) {
+    var oldActive = S.activeId;
+    var oldCount = S.photos.length;
+    S.photos = (r && Array.isArray(r.photos)) ? r.photos : [];
+    if (!S.activeId || !S.photos.some(function (p) { return p.id === S.activeId; })) {
+      S.activeId = S.photos.length ? S.photos[0].id : null;
+      if (S.activeId != null) cmdSafe('library.select', { ids: [S.activeId], active: S.activeId });
+    }
+    emptyEl.classList.toggle('show', S.photos.length === 0);
+    updatePhotoInfo();
+    var key = S.photos.length + ':' + S.activeId;
+    if (key !== lastCatalogKey) {
+      lastCatalogKey = key;
+      zoomFit();
+      refreshValues();
+    } else if (oldCount !== S.photos.length || oldActive !== S.activeId) {
+      zoomFit();
+    }
+  });
+}
+function refreshValues() {
+  if (S.interacting) return; // never rebuild slider DOM while a finger is dragging
+  return cmdSafe('develop.controls', {}).then(function (list) {
+    if (!Array.isArray(list)) return;
+    S.controls = {};
+    list.forEach(function (c) {
+      if (!c || !c.id) return;
+      S.controls[c.id] = c;
+      if (typeof c.value === 'number') S.controlValues[c.id] = c.value;
+    });
+    if (S.tool) renderTool();
+    markToolEdits();
+  });
+}
+var pollTick = 0;
+function pollStats() {
+  if (!ready) return;
+  cmdSafe('web.stats', {}).then(function (s) {
+    if (!s) return;
+    var busy = (s.renderQueue || 0) > 1 || (s.rendersInFlight || 0) > 0 || !!s.flushing;
+    document.getElementById('badge-busy').style.display = busy ? 'block' : 'none';
+    if (s.saveError) toast('تحذير: تعذّر حفظ التغييرات في التخزين');
+  });
+  if (++pollTick % 2 === 0) refreshCatalog();
+}
+
+/* --------------------------------------------------------------------------
+ * 11) Boot: attach bridge listeners before start(), hide upstream desktop UI.
+ * ------------------------------------------------------------------------ */
+buildToolbar();
+canvas.addEventListener('lightcraft:ready', function () {
+  ready = true;
+  busyEl.classList.remove('show');
+  setStatus('ready');
+  loading.textContent = 'Ready';
+  console.info('LightCraft ready after ' + (Date.now() - startTime) + ' ms');
+  // Hide the upstream desktop panels (sidebar, search, tools rail, filmstrip, HUD).
+  // Fullscreen preview renders only the photo on black inside our #stage.
+  cmdSafe('view.detail', {})
+    .then(function () { return cmdSafe('view.fullScreenPreview', {}); })
+    .then(function () { return Promise.all([refreshCatalog(), refreshValues()]); })
+    .then(function () {
+      return cmdSafe('presets.list', {}).then(function (list) {
+        S.presets = Array.isArray(list) ? list : [];
+        if (S.tool === 'presets') renderTool();
+      });
+    });
+  setInterval(pollStats, 1800);
+});
+
+var loading = document.getElementById('busy').querySelector('div:last-child');
+window.LightCraftUI = {
+  onSystemBack: function () {
+    if (S.menuOpen) { toggleMenu(false); return true; }
+    if (S.tool) { selectTool(null); return true; }
+    if (S.compareOn) { toggleCompare(false); return true; }
+    if (S.zoomPct > S.fitPct * 1.02) { zoomFit(); return true; }
+    return false;
+  }
+};
+window.addEventListener('resize', function () {
+  S.fitPct = computeFitPct();
+  if (S.zoomPct <= S.fitPct * 1.02) zoomFit();
+});
+
+(async function () {
+  try {
+    var mod = await WebAssembly.compileStreaming(fetch('./lightcraft_web_bg.wasm'));
+    globalThis.lightcraftModule = mod; // shared with render workers
+    var initMod = await import('./lightcraft_web.js');
+    await initMod.default({ module_or_path: mod });
+    globalThis.lightcraft = { command: initMod.command };
+    // Skip the 16.4 MB Simplified Chinese font: our shell uses system Arabic/Latin fonts.
+    initMod.start(new Uint8Array());
+  } catch (e) {
+    console.error(e);
+    busyEl.classList.remove('show');
+    loading.textContent = 'تعذّر التحميل: ' + (e && e.message ? e.message : e);
+    toast('تعذّر تحميل المحرك');
+  }
+})();
+</script>
 </body>
 </html>
